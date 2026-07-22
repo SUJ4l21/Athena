@@ -1,0 +1,11 @@
+.athena/
+__pycache__/
+*.pyc
+
+backend/.env
+
+chroma_db/
+
+node_modules/
+
+.vscode/
