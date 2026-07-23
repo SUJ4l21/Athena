@@ -2,7 +2,7 @@ from fastapi import FastAPI, UploadFile, File, HTTPException
 from pydantic import BaseModel
 import uvicorn
 from core.config import settings
-from services.ingestion import extract_text_from_pdf, chunk_text, embed_and_store
+from services.ingestion import extract_and_chunk_pdf, embed_and_store_incremental
 from services.generation import query_rag_system
 
 app = FastAPI(title=settings.PROJECT_NAME)
@@ -19,9 +19,8 @@ async def upload_pdf(file: UploadFile = File(...)):
     
     try:
         contents = await file.read()
-        raw_text = extract_text_from_pdf(contents)
-        chunks = chunk_text(raw_text)
-        result = embed_and_store(chunks,source_filename=file.filename)
+        chunks = extract_and_chunk_pdf(contents,file.filename)
+        result = embed_and_store_incremental(chunks)
         
         return {"status":"success","details":result}
     

@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     
     # Model configs
     EMBEDDING_MODEL: str = "gemini-embedding-2"
+    EMBEDDING_BATCH_SIZE: int = 60
     GENERATION_MODEL: str = "gemini-3.1-flash-lite"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
