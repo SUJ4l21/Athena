@@ -1,3 +1,5 @@
+import json
+from google.genai import types
 from rank_bm25 import BM25Okapi
 from core.config import settings
 from services.ingestion import collection
@@ -86,4 +88,78 @@ def advanced_hybrid_search(user_query: str, top_n: int) -> list[str]:
     fused_candidates = reciprocal_rank_fusion_multi(candidate_lists)
     
     return fused_candidates[:top_n]
+
+def gemini_rerank_candidates(user_query: str, candidate_chunks: list[str], top_k: int = 3) -> list[str]:
+    """
+    Uses Gemini 1.5 Flash to evaluate all candidate chunks simultaneously 
+    and select the absolute best ones via structured JSON output.
+    """
+    if not candidate_chunks:
+        return []
+    if len(candidate_chunks) <= top_k:
+        return candidate_chunks
+    chunks_text = ""
+    for i, chunk in enumerate(candidate_chunks):
+        chunks_text += f"\n--- Chunk Index {i} ---\n{chunk}\n"
+
+    prompt = f"""
+    You are an expert relevance ranking engine. 
+    Your task is to analyze a user query and a list of candidate text chunks.
+    Select the top {top_k} most relevant chunks that directly answer the query.
+    
+    USER QUERY: 
+    "{user_query}"
+    
+    CANDIDATE CHUNKS:
+    {chunks_text}
+    
+    Return ONLY the indices of the {top_k} most relevant chunks in order of relevance (best first).
+    If no chunks are relevant, return an empty list.
+    """
+    
+    response_schema = {
+        "type": "object",
+        "properties": {
+            "ranked_indices": {
+                "type": "array",
+                "items": {"type": "integer"},
+                "description": f"An ordered list of the top {top_k} chunk indices."
+            }
+        },
+        "required": ["ranked_indices"]
+    }
+    
+    try:
+        response = gemini_client.models.generate_content(
+            model=settings.GENERATION_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=response_schema,
+                temperature=0.0
+            )
+        )
+        result_json = json.loads(response.text)
+        ranked_indices = result_json.get("ranked_indices", [])
+        
+        valid_indices = [i for i in ranked_indices if 0 <= i < len(candidate_chunks)]
+        print(f"--- Gemini Reranker Selected Indices: {valid_indices} ---")
+        
+        return [candidate_chunks[i] for i in valid_indices[:top_k]]
+        
+    except Exception as e:
+        print(f"Reranking failed (fallback to original order): {e}")
+        return candidate_chunks[:top_k]
+
+def production_retrieval_pipeline(user_query: str) -> list[str]:
+    """
+    The finalized Level 5 Retrieval Pipeline using Gemini as the Reranker.
+    """
+    print("Stage 1: Gathering 20 broad candidates via Hybrid & Query Intelligence...")
+    broad_candidates = advanced_hybrid_search(user_query, top_n=20) 
+    
+    print("Stage 2: Reranking candidates via Gemini 1.5 Flash...")
+    final_best_chunks = gemini_rerank_candidates(user_query, broad_candidates, top_k=3)
+    
+    return final_best_chunks
     
