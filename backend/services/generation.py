@@ -2,11 +2,11 @@ from google import genai
 from core.config import settings
 from services.ingestion import collection
 from services.gemini import gemini_client
-from services.retrieval import hybrid_search
+from services.retrieval import advanced_hybrid_search
 
 def query_rag_system(user_query:str)->str:
     
-    retrieved_chunks = hybrid_search(user_query,top_n=3)
+    retrieved_chunks = advanced_hybrid_search(user_query,top_n=3)
     
     if not retrieved_chunks:
         return "I don't have enough information in my database to answer that."
