@@ -199,7 +199,6 @@ workflow.add_node("execute_tools", execute_tools)
 workflow.add_node("generate_final_answer", generate_final_answer)
 
 # Add edges
-set =0
 workflow.set_entry_point("agent")
 workflow.add_conditional_edges(
     "agent",
